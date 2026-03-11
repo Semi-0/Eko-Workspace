@@ -28,7 +28,12 @@ This document analyses the dependency graph of the demo-polish work items (from 
                     │ unblocks                   │ unblocks
                     ▼                           ▼
 ┌─────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ HOT RELOAD & CARD REBUILD                                                                       │
+│ REPLACEMENT AND REBUILD                                                                         │
+│                                                                                                 │
+│  (3) Card rebuild efficiency (card_api / runtime level)                                         │
+│      — On card rebuild: do not dispose old network immediately; build new network in neighbor │
+│        cell, retract premises of old network, GC gradually (like cell network disposal)         │
+│      [lain-lang/src/grpc/card/card_api.ts, runtime.ts, schema.ts]                               │
 │                                                                                                 │
 │  (2) Hot reload: network expression + card                                                      │
 │      — incremental_compiler.ts not functioning; alternative: use dependence tracking           │
@@ -37,11 +42,6 @@ This document analyses the dependency graph of the demo-polish work items (from 
 │      [lain-lang/compiler/incremental_compiler.ts, Propogator/DataTypes/TemporaryValueSet.ts,   │
 │       Propogator/DataTypes/PremisesSource, Propogator/test/advanceReactive.test.ts,            │
 │       Propogator/test/temporaryValueSetIntegration.test.ts, lain-lang/test/compiler.test.ts]     │
-│                                                                                                 │
-│  (3) Card rebuild efficiency (card_api / runtime level)                                         │
-│      — On card rebuild: do not dispose old network immediately; build new network in neighbor │
-│        cell, retract premises of old network, GC gradually (like cell network disposal)         │
-│      [lain-lang/src/grpc/card/card_api.ts, runtime.ts, schema.ts]                               │
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
                     │
                     │ unblocks
@@ -53,9 +53,9 @@ This document analyses the dependency graph of the demo-polish work items (from 
 │      [lain-viz/docs/design-principles.md, lain-lang/src/grpc/card/schema.ts, get_local_env]     │
 │                                                                                                 │
 │  (4) Topology tracker:                                                                          │
-│      4.1 — More efficient algorithm (progressive graph building, not full BFS per update)        │
 │      4.2 — Metadata layer (interested cell/propagator data) + annotation layer (visualization   │
 │            modifiers)                                                                           │
+│      4.1 — More efficient algorithm (progressive graph building, not full BFS per update)        │
 │      [lain-lang/compiler/primitive/stdlib.ts, compiler/tracer/tracer.ts, graph_queries.ts]       │
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
                     │
@@ -96,53 +96,72 @@ This document analyses the dependency graph of the demo-polish work items (from 
 | **A1** | **GC: propagator-only dispose** | Expose only propagator `dispose`; scheduler automatically disposes cells when no longer reachable via any propagator. | Propogator: scheduler, Cell/Propagator lifecycle; `runtime.ts` currently uses both `dispose_cell` and `dispose_propagator`. |
 | **A2** | **Vector clock / card timestamp** | Fix card timestamp when user edits in chain; avoid channel explosion. Option 7.1: epoch-based reactive; 7.2: substitutive vector clock merging neighbor input into one channel. | `lain-lang/src/grpc/card/runtime.ts`, `AdvanceReactivity/vector_clock`, PremisesSource, `update_source_cell`, internal_this/updater. |
 
-### Phase B — Hot reload & card rebuild
+### Phase B — Replacement and rebuild
 **Target:** Q2 2025
 
 | # | Item | Description | Key files / areas |
 |---|------|-------------|-------------------|
-| **B1** | **Hot reload (network + card)** | Either fix `incremental_compiler.ts` or use dependence tracking: track premises of each unfolded compound network (as in compiler.test.ts), build new network, gradually dispose when premises retracted (TemporaryValueSet + PremisesSource). | `incremental_compiler.ts`, `TemporaryValueSet.ts`, `PremisesSource`, `advanceReactive.test.ts`, `temporaryValueSetIntegration.test.ts`, `compiler.test.ts`. |
-| **B2** | **Card rebuild efficiency** | In `card_api`/runtime: on card rebuild, build new network in neighbor cell first, retract premises of old network, then let GC clean up (no immediate dispose of old network). | `card_api.ts`, `runtime.ts` (`runtime_build_card`, `dispose_card_internal_network_io`), `compile_internal_network`, `schema.ts`. |
+| **B1** | **Card rebuild without immediate destruction** | On card rebuild: build new network in neighbor cell first, retract premises of old network, then let GC clean up (no immediate dispose of old network). | `card_api.ts`, `runtime.ts` (`runtime_build_card`, `dispose_card_internal_network_io`), `compile_internal_network`, `schema.ts`. |
+| **B2** | **Hot reload through premise/dependency-driven successor networks** | Track premises of each unfolded compound network (as in compiler.test.ts); build new network, gradually dispose when premises retracted (TemporaryValueSet + PremisesSource). Fix or replace `incremental_compiler.ts` with this approach. | `incremental_compiler.ts`, `TemporaryValueSet.ts`, `PremisesSource`, `advanceReactive.test.ts`, `temporaryValueSetIntegration.test.ts`, `compiler.test.ts`. |
 
-### Phase C — Card semantics & topology
+### Phase C — Card model and persistence
+**Target:** Q3 2025  
+**Priority:** Architecture refactor (see §3). Focus on checklist items 4–7: frontend/backend protocol refactor, storage layer, semantic card model, card-as-construct composition.
+
+| # | Item | Description | Key files / areas |
+|---|------|-------------|-------------------|
+| **C1** | **Storage layer for persisted card content** | Persist card content so it survives reload; define where and how card state is stored. | Card runtime, storage; `card_api.ts`, `runtime.ts`, schema; possible DB or session layer. |
+| **C2** | **Define card as semantic compositional unit (possibly propagator-like)** | Card as first-class semantic unit; model composition and possibly treat card boundary like a propagator. | `design-principles.md`, `schema.ts`, card connector / composition; design docs. |
+| **C3** | **Implement card-as-construct for spawning and local composition** | Pass card as construct; spawn sub-cells and pass cell construct into card neighbor (design-principles.md). | `schema.ts`, `get_local_env`, slots, `internal_cell_*`, `compile_internal_network`. |
+
+### Phase D — Topology and introspection
 **Target:** Q3 2025
 
 | # | Item | Description | Key files / areas |
 |---|------|-------------|-------------------|
-| **C1** | **Card as construct** | Pass card as construct so sub-cells can be spawned and cell construct passed into card neighbor (design-principles.md). | `design-principles.md`, `schema.ts`, `get_local_env`, slots, `internal_cell_*`. |
-| **C2** | **Topology tracker (efficiency)** | 4.1: More efficient algorithm — build graph progressively instead of full upstream BFS on every update. | `stdlib.ts` (graph:trace, graph:active-trace), `tracer/tracer.ts` (`trace_upstream_reactively`, `trace_upstream_periodically`). |
-| **C3** | **Topology tracker (metadata + annotation)** | 4.2: Metadata layer for interested cell/propagator data; annotation layer to control how that information is visualized (modifiers). | `tracer/`, `graph_queries.ts`, naming/labels; frontend that consumes graph. |
+| **D1** | **Efficient progressive graph tracking** | Build graph progressively instead of full upstream BFS on every update. | `stdlib.ts` (graph:trace, graph:active-trace), `tracer/tracer.ts` (`trace_upstream_reactively`, `trace_upstream_periodically`). |
+| **D2** | **Metadata and annotation layer for interested entities** | Metadata layer for interested cell/propagator data; annotation layer to control how that information is visualized (modifiers). | `tracer/`, `graph_queries.ts`, naming/labels; frontend that consumes graph. |
 
-### Phase D — Language & reactive (parallel where possible)
-**Target:** Q3 2025
-
-| # | Item | Description | Key files / areas |
-|---|------|-------------|-------------------|
-| **D1** | **Syntax design** | Core syntax: branching (when/if), sugar, tail-recursion, compound data, premises in core; primitive types (boolean 4-value, interval float, string, compound, array, map, set). | Compiler entry, parser, `primitive_env`, stdlib. |
-| **D2** | **Reactive operators** | reactive_map, reactive_filter, reactive_reduce, last/index, zip, combineLatest; smarter cell that retains past temp info when neighbor is interested. | Propogator BuiltInProps, advanceReactive tests; DESIGN-CORE-03 “interest”. |
-| **D3** | **DESIGN-CORE-03 experiment** | Graph-based situation calculus kernel — 20% time; keep polishing demo with old kernel (80%). | `lain-viz/docs/DESIGN-CORE-03.md`. |
-
-### Phase E — Unified card model & meta-reflective UI
+### Phase E — Language surface and reactive primitives
 **Target:** Q4 2025
 
 | # | Item | Description | Key files / areas |
 |---|------|-------------|-------------------|
-| **E1** | **Network card vs execution card** | Make network expression a “network card”; strictly separate network card and execution card; unified input API. | `card_api.ts`, card runtime, lain-viz card model. |
-| **E2** | **Meta-reflective UI** | Card system multi-projectional; spawned card button as projected card. | lain-viz card UI, card_api. |
+| **E1** | **Syntax needed by demo** | Core syntax required for the demo: branching (when/if), sugar, tail-recursion, compound data, premises in core; primitive types as needed. | Compiler entry, parser, `primitive_env`, stdlib. |
+| **E2** | **Reactive operators needed by demo** | reactive_map, reactive_filter, reactive_reduce, last/index, zip, combineLatest; smarter cell when neighbor interested. | Propogator BuiltInProps, advanceReactive tests. |
+| **E3** | **CORE-03 experiments kept capped** | Graph-based situation calculus kernel — cap time (e.g. 20%); keep polishing demo with old kernel. | `lain-viz/docs/DESIGN-CORE-03.md`. |
 
 ---
 
-## 3. Dependency Summary
+## 3. Architecture refactor (checklist)
+
+Ordered list of architecture refactor items (aligned with phases A–E). **Prioritized in Phase C:** items 4–7 are the Phase C focus (protocol refactor, storage, semantic card model, card-as-construct).
+
+1. **GC and temporal/version semantics** — propagator-only dispose; scheduler-driven cell GC; vector clock / epoch or substitutive merge for card timestamps.
+2. **Card rebuild protocol** — build new network in neighbor cell, retract old premises, GC gradually (no immediate destruction).
+3. **Hot reload / replacement semantics** — premise/dependency-driven successor networks; TemporaryValueSet + PremisesSource.
+4. **Frontend/backend protocol refactor** — simplify decoder layer using pattern matcher + generic operators.
+5. **Storage layer for persisted card content** — where and how card state is stored across reload.
+6. **Semantic card model** — card as compositional unit, possibly propagator-like.
+7. **Card-as-construct composition** — spawning and local composition; pass card/cell construct into neighbor.
+8. **Topology efficiency** — progressive graph tracking (no full BFS per update).
+9. **Topology metadata/annotation** — interested entities; annotation layer for visualization modifiers.
+10. **Minimal syntax and reactive operators for demo** — branching, sugar, reactive_map/filter/reduce, zip, etc., as needed.
+11. **Reflective network-card / execution-card split and meta UI** — strict separation; unified input API; multi-projectional card system; spawned card as projected card.
+
+---
+
+## 4. Dependency Summary
 
 - **A1 (GC)** and **A2 (vector clock)** are foundational: they make safe gradual disposal and correct card timestamps possible.
-- **B1 (hot reload)** and **B2 (card rebuild)** depend on A1/A2 and directly improve demo behavior.
-- **C1–C3** improve card semantics and visualization; C2/C3 can start once tracer usage is clear.
-- **D1–D3** can run in parallel with B/C where manpower allows; D3 is explicitly capped at 20%.
-- **E1–E2** build on card semantics (C1) and timestamp/consistency (A2), and benefit from topology (C2/C3).
+- **B1 (card rebuild without immediate destruction)** and **B2 (hot reload through premise/dependency-driven successor networks)** depend on A1/A2 and directly improve demo behavior.
+- **C1–C3** (card model and persistence) build storage, card-as-semantic-unit, and card-as-construct for spawning and local composition.
+- **D1–D2** (topology and introspection) add efficient progressive graph tracking and metadata/annotation for interested entities.
+- **E1–E3** (language surface and reactive primitives) cover syntax and reactive operators needed by the demo, with CORE-03 experiments kept capped (E3).
 
 ---
 
-## 4. Quick Reference: Where Things Live
+## 5. Quick Reference: Where Things Live
 
 | Topic | Location |
 |-------|----------|

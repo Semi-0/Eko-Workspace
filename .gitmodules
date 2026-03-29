@@ -1,0 +1,6 @@
+[submodule "Propogator"]
+	path = Propogator
+	url = https://github.com/Semi-0/Propagator.git
+[submodule "lain-lang"]
+	path = lain-lang
+	url = https://github.com/Semi-0/lain-lang.git

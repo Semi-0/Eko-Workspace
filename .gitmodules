@@ -7,3 +7,9 @@
 [submodule "Sando"]
 	path = Sando
 	url = https://github.com/Semi-0/Sando.git
+[submodule "GenericProcedure"]
+	path = GenericProcedure
+	url = https://github.com/Semi-0/GenericProcedure.git
+[submodule "lain-viz"]
+	path = lain-viz
+	url = https://github.com/Semi-0/Lain-Interactive-Unit.git

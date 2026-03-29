@@ -14,8 +14,6 @@ export function createMatchFailure(matcher: string, reason: FailedReason, data: 
     return new MatchFailure(matcher, reason, data, subFailure)
 }
 
-export const create_match_failure = createMatchFailure
-
 export const is_match_failure = register_predicate("is_match_failure", (x: any): x is MatchFailure => {
     return x instanceof MatchFailure
 })

@@ -88,6 +88,10 @@ export function match_element(variable: string, critics: (value: any) => boolean
 
                 return succeed(extended, 1);
             }
+        
+        
+        
+        
         else if (equal(binding_value, head)) {
             return succeed(dictionary, 1);
         } else {

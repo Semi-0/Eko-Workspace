@@ -1,0 +1,25 @@
+{
+  "name": "pmatcher",
+  "version": "0.5.0",
+  "module": "index.ts",
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5.4.5"
+  },
+  "type": "module",
+  "dependencies": {
+    "@types/uuid": "^10.0.0",
+    "generic-handler": "workspace:*",
+    "uuid": "^10.0.0"
+  },
+  "exports": {
+    ".": "./index.ts",
+    "./*": "./*.ts",
+    "./MatchDict/*": "./MatchDict/*.ts",
+    "./MatchResult/*": "./MatchResult/*.ts",
+    "./new_match": "./new_match/index.ts",
+    "./new_match/*": "./new_match/*.ts"
+  }
+}
